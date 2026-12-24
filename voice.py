@@ -1,8 +1,30 @@
 """Offline microphone recognition and neural TTS, loaded only on user activation."""
 from pathlib import Path
-import os, re, tempfile, threading, time, wave, subprocess
+import os, shutil, tempfile, threading, time, wave, subprocess
 from core import MODELS, strip_wake
 VOICE_NAMES={"en":"en_US-lessac-medium","es":"es_ES-davefx-medium"}
+def to_whisper_rate(samples, rate):
+    """Whisper expects mono float32 samples at 16 kHz."""
+    import numpy as np
+    samples=np.asarray(samples,dtype=np.float32).reshape(-1)
+    if rate==16000:return samples
+    if rate<=0 or not len(samples):return np.empty(0,dtype=np.float32)
+    # Average exact integer downsampling (e.g. common 48 kHz microphone).
+    if rate>16000 and rate%16000==0:
+        factor=int(rate//16000);length=len(samples)//factor
+        return samples[:length*factor].reshape(-1,factor).mean(axis=1,dtype=np.float32)
+    # Lightweight anti-aliasing before resampling other common native rates.
+    if rate>16000:
+        width=max(1,int(rate/16000))
+        samples=np.convolve(samples,np.ones(width,dtype=np.float32)/width,mode="same")
+    n=max(1,round(len(samples)*16000/rate))
+    return np.interp(np.arange(n)*rate/16000,np.arange(len(samples)),samples).astype(np.float32)
+def playback_command(path):
+    for name,args in [("pw-play",[]),("paplay",[]),("aplay",["-q"])]:
+        found=shutil.which(name)
+        if found:return [found,*args,path]
+    raise RuntimeError("No supported audio player installed.")
+
 class Voice:
     def __init__(self):
         self.cancel=threading.Event()
@@ -13,14 +35,24 @@ class Voice:
     def reset(self):self.cancel.clear()
     def stop(self):
         self.cancel.set()
-        if self.process and self.process.poll() is None:self.process.terminate()
+        p=self.process
+        if p and p.poll() is None:
+            try:p.terminate()
+            except ProcessLookupError:pass
     def record(self,timeout=9):
         import numpy as np, sounddevice as sd
         blocks=[];pre=[];begun=False;quiet=0
+        rate=16000
+        try:sd.check_input_settings(samplerate=rate,channels=1,dtype="float32")
+        except Exception:
+            device=sd.query_devices(kind="input")
+            rate=int(device["default_samplerate"])
+            sd.check_input_settings(samplerate=rate,channels=1,dtype="float32")
+        frames=max(1,rate//10)
         start=time.monotonic()
-        with sd.InputStream(samplerate=16000,channels=1,dtype="float32",blocksize=1600) as stream:
+        with sd.InputStream(samplerate=rate,channels=1,dtype="float32",blocksize=frames) as stream:
             while not self.cancel.is_set() and time.monotonic()-start<timeout:
-                data,_=stream.read(1600);data=data[:,0].copy()
+                data,_=stream.read(frames);data=data[:,0].copy()
                 loud=float(np.sqrt(np.mean(data*data)))>0.009
                 if not begun:
                     pre=(pre+[data])[-4:]
@@ -30,7 +62,7 @@ class Voice:
                     quiet=quiet+1 if not loud else 0
                     if quiet>=10:break
         if not begun or self.cancel.is_set() or len(blocks)<4:return None
-        return np.concatenate(blocks)
+        return to_whisper_rate(np.concatenate(blocks),rate)
     def transcribe(self,audio):
         from faster_whisper import WhisperModel
         if self.model is None:
@@ -72,9 +104,13 @@ class Voice:
             try:
                 with wave.open(path,"wb") as w:self.voices[lang].synthesize_wav(text[:650],w)
                 if self.cancel.is_set():return
-                self.process=subprocess.Popen(["aplay","-q",path],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                self.process.wait(timeout=80)
+                self.process=subprocess.Popen(playback_command(path),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                status=self.process.wait(timeout=80)
+                if status and not self.cancel.is_set():raise RuntimeError("Audio output unavailable.")
             finally:
-                if self.process and self.process.poll() is None:self.process.terminate()
+                p=self.process
+                if p and p.poll() is None:
+                    try:p.terminate()
+                    except ProcessLookupError:pass
                 self.process=None
                 Path(path).unlink(missing_ok=True)

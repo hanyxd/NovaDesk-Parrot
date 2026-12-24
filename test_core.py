@@ -54,4 +54,56 @@ class Tests(unittest.TestCase):
             core.desktop_open("files");self.assertEqual(f.call_args.args[0],["/usr/bin/dolphin"])
         with patch("core.shutil.which",return_value=None):
             with self.assertRaises(RuntimeError):core.desktop_open("rm -rf /")
+class ReviewTests(unittest.TestCase):
+    def test_provider_separation(self):
+        legacy={"ai_provider":"NVIDIA","ai_key":"mock-nvidia","ai_model":"test-model"}
+        self.assertEqual(core.provider_credentials(legacy,"NVIDIA")["key"],"mock-nvidia")
+        self.assertEqual(core.provider_credentials(legacy,"OpenAI")["key"],"")
+        accounts=core.account_map(legacy)
+        accounts["OpenAI"]={"key":"mock-openai","model":"openai-model"}
+        settings={"ai_provider":"OpenAI","ai_accounts":accounts}
+        self.assertEqual(core.provider_credentials(settings)["key"],"mock-openai")
+        self.assertEqual(core.provider_credentials(settings,"NVIDIA")["key"],"mock-nvidia")
+    def test_authenticated_redirect_denied(self):
+        self.assertIsNone(core.NoRedirect().redirect_request(None,None,302,"",{},"https://example.org/"))
+        with self.assertRaises(ValueError):core.provider_request({"ai_provider":"OpenAI","ai_accounts":{"NVIDIA":{"key":"mock","model":"x"}}},"/models")
+    def test_private_links(self):
+        for url in ["http://localhost/","http://127.0.0.1:8000/admin","http://192.168.1.2","https://host.local","http://[::1]/","https://user:pass@example.org/","http://10.0.0.1"]:
+            self.assertFalse(core.safe_url(url),url)
+        self.assertTrue(core.safe_url("https://news.google.com/rss/articles/example"))
+    def test_settings_atomic_symlink(self):
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d)/"cfg";base.mkdir();victim=Path(d)/"victim";victim.write_text("untouched")
+            (base/"settings.json").symlink_to(victim)
+            with patch("core.BASE",base):
+                self.assertEqual(core.read_settings(),{})
+                core.write_settings({"test":"value"})
+                self.assertEqual(victim.read_text(),"untouched")
+                self.assertFalse((base/"settings.json").is_symlink())
+                self.assertEqual((base/"settings.json").stat().st_mode&0o777,0o600)
+    def test_specific_browser(self):
+        self.assertEqual(parse("open brave").arg,"brave")
+        with patch("core.shutil.which",side_effect=lambda x:"/usr/bin/brave-browser" if x=="brave-browser" else None),patch("core.subprocess.Popen") as f:
+            core.desktop_open("brave");self.assertEqual(f.call_args.args[0],["/usr/bin/brave-browser"])
+    def test_bad_quote(self):
+        with patch("core.get_json",return_value={"close":"NaN"}):
+            with self.assertRaises(RuntimeError):core.quote("AAPL","mock")
+    def test_secret_not_sent(self):
+        with patch("core.read_settings",return_value={}),patch("core.ask_model") as f:
+            a=Assistant();self.assertIn("Settings",a.run("api key: fakekey","en").text);f.assert_not_called()
+    def test_limit_poll(self):
+        with tempfile.TemporaryDirectory() as d,patch("core.BASE",Path(d)):
+            a=Assistant();a.settings["twelve_key"]="mock"
+            for j in range(10):a.run(f"alert ST{j} above 100","en")
+            with patch("core.quote",return_value={"price":99,"currency":"USD","time":"test","symbol":"test"}) as f:
+                a.poll_alerts();self.assertEqual(f.call_count,4)
+                a.poll_alerts();self.assertEqual(f.call_count,8)
+    def test_resample_and_playback(self):
+        try:import numpy as np
+        except ImportError:self.skipTest("optional numpy not installed")
+        from voice import to_whisper_rate,playback_command
+        for hz in (16000,44100,48000):
+            out=to_whisper_rate(np.ones(hz,dtype=np.float32),hz);self.assertEqual(len(out),16000);self.assertEqual(out.dtype,np.float32);self.assertTrue(np.isfinite(out).all())
+        with patch("voice.shutil.which",side_effect=lambda x:"/usr/bin/paplay" if x=="paplay" else None):
+            self.assertEqual(playback_command("/tmp/test.wav"),["/usr/bin/paplay","/tmp/test.wav"])
 if __name__=="__main__":unittest.main()

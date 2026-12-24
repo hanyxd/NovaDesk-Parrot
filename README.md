@@ -1,5 +1,5 @@
 # NovaDesk Parrot · Voice Research Desk
-**Independent preview 0.1 — English / Español**
+**Independent preview 0.1.1 — English / Español**
 
 An independent native Linux desktop assistant inspired by NovaDesk. It does not
 depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
@@ -44,7 +44,7 @@ It does not connect to brokerage accounts, place orders, or offer trading advice
   The market test queries AAPL and may use one provider credit.
 - Price alerts are local and one-shot. Enable monitoring to check every 10
   minutes while the program is open, or click Check price alerts.
-  Each symbol may use an API credit; monitoring starts OFF. Alerts can be
+  Each symbol may use an API credit; monitoring starts OFF. At most four active symbols are checked per cycle in round-robin order, so larger lists take longer. Alerts can be
   delayed by provider access or outages and are not trading signals.
 - English/Spanish examples:
   - `Weather in Madrid` / `Clima en Madrid`
@@ -93,10 +93,13 @@ The exact Parrot 7 installation, real microphone and speaker playback, and
 private AI/market provider keys require testing on the friend's PC.
 
 ### Debian/Parrot package (preferred for nontechnical users)
-Open `NovaDesk-Parrot_0.1.0_all.deb` with your system package installer.
+Open `NovaDesk-Parrot_0.1.1_all.deb` with your system package installer.
 After installation, open NovaDesk Parrot in KDE and choose **Install with
 voice / Instalar con voz** (or text-only). The one-time graphical setup creates
 a per-user virtual environment and downloads the official models when selected.
 No root process downloads models, and no root permissions are granted to the
 assistant. The package itself is unsigned local development software, not an
 official Parrot package. Verify the file was received from Hany.
+
+## 0.1.1 review
+Separate per-provider credentials and a model dropdown; no authenticated redirects; reject private source addresses; atomic credential writes and explicit browser selection; native input sample-rate fallback and PipeWire/PulseAudio/ALSA playback selection; bounded market polling. 19 unit tests plus real bilingual provider searches and a graphical key-switch regression verified. Physical mic and sound output on the target PC remain to be tested.

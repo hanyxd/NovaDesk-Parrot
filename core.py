@@ -1,9 +1,9 @@
 """NovaDesk Parrot: separate, read-only skills for a bilingual voice assistant."""
 from __future__ import annotations
-import json, os, re, shutil, subprocess, time, unicodedata, urllib.request, urllib.parse, webbrowser
+import json, os, re, shutil, subprocess, time, unicodedata, urllib.request, urllib.parse, webbrowser, tempfile, ipaddress, math
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Callable
+
 
 BASE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home()/".config"))/"novadesk-parrot"
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home()/".local/share"))/"novadesk-parrot"
@@ -18,30 +18,51 @@ def public_topic(q):
         raise ValueError("Enter a short public topic without credentials, private links or identifiers.")
     return q
 def safe_url(url):
+    if not isinstance(url,str) or len(url)>1200 or any(ord(c)<32 for c in url):return ""
     try:
-        u=urllib.parse.urlsplit(str(url))
-        if u.scheme in ("https","http") and u.hostname and not u.username and not u.password and len(url)<=1200 and not any(ord(c)<32 for c in url):
-            return url
-    except (ValueError,TypeError): pass
-    return ""
+        u=urllib.parse.urlsplit(url)
+        host=(u.hostname or "").lower().rstrip(".")
+        if u.scheme not in ("https","http") or u.username or u.password or "." not in host:return ""
+        if host.endswith((".local",".localhost",".internal",".lan",".home",".test")):return ""
+        try:ipaddress.ip_address(host);return ""
+        except ValueError:pass
+        if re.fullmatch(r"[0-9.]+",host):return ""
+        return url
+    except (ValueError,TypeError):return ""
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        # A credential-bearing request must never forward headers or query strings to a different host.
+        return None
 def get_json(base, params):
     url=base+"?"+urllib.parse.urlencode(params)
     req=urllib.request.Request(url,headers={"User-Agent":"NovaDesk-Parrot/0.1","Accept":"application/json"})
-    with urllib.request.urlopen(req,timeout=15) as res:
-        return json.loads(res.read(512_000))
+    opener=urllib.request.build_opener(NoRedirect())
+    try:
+        with opener.open(req,timeout=15) as res:
+            return json.loads(res.read(512_000))
+    except Exception:raise RuntimeError("Data provider unavailable. Check network and settings.") from None
+
 def read_settings():
     try:
-        result=json.loads((BASE/"settings.json").read_text())
+        path=BASE/"settings.json"
+        if path.is_symlink():return {}
+        result=json.loads(path.read_text())
         if isinstance(result,dict):return result
-    except (OSError, ValueError): pass
+    except (OSError, ValueError):pass
     return {}
 def write_settings(data):
     BASE.mkdir(mode=0o700,parents=True,exist_ok=True)
-    temp=BASE/"settings.tmp"
-    fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
-    with os.fdopen(fd,"w") as f:json.dump(data,f,ensure_ascii=False,indent=2)
-    os.replace(temp,BASE/"settings.json")
-    os.chmod(BASE/"settings.json",0o600)
+    if BASE.is_symlink():raise ValueError("Settings folder must not be a symbolic link.")
+    fd,temp=tempfile.mkstemp(prefix=".settings-",suffix=".tmp",dir=BASE)
+    try:
+        with os.fdopen(fd,"w") as f:
+            json.dump(data,f,ensure_ascii=False,indent=2)
+            f.flush();os.fsync(f.fileno())
+        os.chmod(temp,0o600)
+        os.replace(temp,BASE/"settings.json")
+    finally:
+        Path(temp).unlink(missing_ok=True)
 @dataclass
 class Source:
     title:str
@@ -97,7 +118,7 @@ def parse(text):
     m=re.fullmatch(r"(?:unwatch|stop watching|deja de seguir|quita)\s+([a-z0-9./:-]{1,20})",low)
     if m:return Intent("unwatch",m.group(1).upper())
     if low in ("watchlist","watch list","lista","lista de seguimiento"):return Intent("watchlist")
-    for k, vals in {"browser":["browser","brave","firefox","chrome","navegador"],"files":["files","file manager","archivos","dolphin","carpeta"],"settings":["settings","system settings","configuracion","ajustes"],"calculator":["calculator","calculadora"]}.items():
+    for k, vals in {"browser":["browser","navegador"],"brave":["brave"],"firefox":["firefox"],"chrome":["chrome"],"files":["files","file manager","archivos","dolphin","carpeta"],"settings":["settings","system settings","configuracion","ajustes"],"calculator":["calculator","calculadora"]}.items():
         if re.fullmatch(r"(?:open|launch|abre|abrir|inicia)\s+(?:the |el |la )?(?:"+"|".join(vals)+")",low):return Intent("desktop",k)
     if low in ("device status","system status","show my device status","status","estado","estado del sistema","estado del equipo"):return Intent("status")
     return Intent("help" if low in ("hi","hello","hola","help","ayuda","what can you do","que puedes hacer") else "chat",text)
@@ -165,14 +186,19 @@ def quote(symbol,key):
     except Exception:raise RuntimeError("Quote connection failed. Check the key and network.") from None
     if d.get("status")=="error":raise RuntimeError("Quote unavailable or provider quota reached. Check your API key and plan.")
     price=float(d["close"])
-    return {"symbol":symbol,"price":price,"currency":clean(d.get("currency"),15),"time":str(d.get("datetime") or d.get("timestamp") or "provider timestamp unavailable"),"exchange":clean(d.get("exchange"),40),"market_open":d.get("is_market_open"),"source":"Twelve Data"}
+    if not math.isfinite(price) or price<0:raise RuntimeError("Provider returned an invalid quote.")
+    stamp=d.get("datetime") or "provider timestamp unavailable"
+    if d.get("timestamp"):
+        try:stamp=time.strftime(DATE_FMT,time.gmtime(float(d["timestamp"])))
+        except (ValueError,TypeError,OverflowError):pass
+    return {"symbol":symbol,"price":price,"currency":clean(d.get("currency"),15),"time":str(stamp),"exchange":clean(d.get("exchange"),40),"market_open":d.get("is_market_open"),"source":"Twelve Data"}
 def quote_result(q,lang):
     label="Último precio del proveedor" if lang=="es" else "Latest provider quote"
     warning="Puede tener retraso; verifica antes de decidir." if lang=="es" else "May be delayed; verify before making a decision."
     text=f"{q['symbol']} · {label}: {q['price']:.8g} {q['currency']}\n{q['exchange']} · {q['time']}\n{warning}"
     return Result(text,[Source("Twelve Data market data","https://twelvedata.com/","Twelve Data")],text)
 def desktop_open(kind):
-    apps={"files":["dolphin","thunar","nautilus"],"settings":["systemsettings","systemsettings6","xfce4-settings-manager"],"calculator":["kcalc","galculator","gnome-calculator"]}
+    apps={"brave":["brave-browser","brave"],"firefox":["firefox","firefox-esr"],"chrome":["google-chrome","google-chrome-stable","chromium"],"files":["dolphin","thunar","nautilus"],"settings":["systemsettings","systemsettings6","xfce4-settings-manager"],"calculator":["kcalc","galculator","gnome-calculator"]}
     if kind=="browser" and webbrowser.open("about:blank",new=2):return
     for exe in apps.get(kind,[]):
         p=shutil.which(exe)
@@ -194,13 +220,32 @@ PROVIDERS={
     "NVIDIA":("https://integrate.api.nvidia.com/v1","nvidia/nemotron-3.5-lightning-30b-a3b"),
     "OpenAI":("https://api.openai.com/v1","gpt-4.1-mini"),
 }
+def account_map(settings):
+    result={}
+    accounts=settings.get("ai_accounts",{})
+    if isinstance(accounts,dict):
+        for provider in PROVIDERS:
+            account=accounts.get(provider)
+            if isinstance(account,dict):
+                result[provider]={"key":str(account.get("key") or ""),"model":str(account.get("model") or "")}
+    legacy=settings.get("ai_provider")
+    if legacy in PROVIDERS and legacy not in result and settings.get("ai_key"):
+        result[legacy]={"key":str(settings["ai_key"]),"model":str(settings.get("ai_model") or "")}
+    return result
+def provider_credentials(settings,provider=None):
+    selected=provider or settings.get("ai_provider","None")
+    if selected not in PROVIDERS:return {"key":"","model":""}
+    a=account_map(settings).get(selected,{})
+    return {"key":a.get("key",""),"model":a.get("model") or PROVIDERS[selected][1]}
 def provider_request(settings,path,body=None):
     provider=settings.get("ai_provider","None")
-    if provider not in PROVIDERS or not settings.get("ai_key"):raise ValueError("Enter your own AI API key in Settings.")
+    credentials=provider_credentials(settings)
+    if provider not in PROVIDERS or not credentials["key"]:raise ValueError("Enter your own AI API key in Settings.")
+    if path not in ("/models","/chat/completions"):raise ValueError("Unsupported provider operation.")
     base,_=PROVIDERS[provider]
-    req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+settings["ai_key"],"Content-Type":"application/json","User-Agent":"NovaDesk-Parrot/0.1"},data=None if body is None else json.dumps(body).encode())
+    req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+credentials["key"],"Content-Type":"application/json","User-Agent":"NovaDesk-Parrot/0.1"},data=None if body is None else json.dumps(body).encode())
     try:
-        with urllib.request.urlopen(req,timeout=35) as res:return json.loads(res.read(512_000))
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=35) as res:return json.loads(res.read(512_000))
     except Exception:raise RuntimeError("AI provider connection failed. Check the key, model availability and quota.") from None
 def test_provider(settings):
     data=provider_request(settings,"/models")
@@ -208,8 +253,8 @@ def test_provider(settings):
     return models
 def ask_model(settings,text,lang):
     provider=settings.get("ai_provider","None")
-    if provider not in PROVIDERS or not settings.get("ai_key"):return None
-    model=settings.get("ai_model") or PROVIDERS[provider][1]
+    if provider not in PROVIDERS or not provider_credentials(settings)["key"]:return None
+    model=provider_credentials(settings)["model"]
     data=provider_request(settings,"/chat/completions",{"model":model,"messages":[{"role":"system","content":"You are NovaDesk, a bilingual English/Spanish desktop research assistant. Answer in "+("Spanish" if lang=="es" else "English")+". Be brief. You have no live tool access in this conversation. Do not claim you checked current prices, weather or news. Guide users to ask the dedicated skills. Do not execute transactions or provide instructions that claim to trade."},{"role":"user","content":text[:3000]}],"max_tokens":500,"temperature":0.4})
     answer=clean((data.get("choices") or [{}])[0].get("message",{}).get("content"),3000)
     if not answer:raise RuntimeError("Model returned no text.")
@@ -217,7 +262,7 @@ def ask_model(settings,text,lang):
 
 class Assistant:
     def __init__(self):
-        self.settings=read_settings();self.sources=[];self.last_search=None
+        self.settings=read_settings();self.sources=[];self.last_search=None;self.alert_cursor=0
         self.settings.setdefault("watch",{});self.settings.setdefault("language","en")
     def help(self,lang):
         return Result("Hola. Pídeme: clima en Madrid · noticias sobre los mercados · precio AAPL · sigue BTC/USD · alerta AAPL sobre 200 · abre navegador · abre fuente 1 · estado del sistema. Solo información; no opero." if lang=="es" else "Hello. Ask me: weather in Madrid · news about markets · price AAPL · watch BTC/USD · alert AAPL above 200 · open browser · open source 1 · device status. Research only, no trading.")
@@ -240,7 +285,7 @@ class Assistant:
             if not self.last_search:return Result("Primero busca un tema." if lang=="es" else "Search for a topic first.")
             last=self.last_search
             provider=self.settings.get("ai_provider","None")
-            if provider in PROVIDERS and self.settings.get("ai_key"):
+            if provider in PROVIDERS and provider_credentials(self.settings)["key"]:
                 # The material is limited to public headlines/snippets and only sent on explicit summary request.
                 instruction=("Resume estos titulares en tres puntos, menciona números de fuente, no inventes hechos. " if lang=="es" else "Summarize these public headlines in three short points, cite source numbers, do not invent facts. ")
                 try:r=ask_model(self.settings,instruction+last.text,lang);r.sources=last.sources
@@ -263,6 +308,8 @@ class Assistant:
         elif i.kind=="chat":
             # Optional model is intentionally not necessary for the deterministic skills.
             # No secret or private conversation is transmitted to the model.
+            if re.search(r"\b(?:nvapi-|sk-|gh[pousr]_)[A-Za-z0-9_-]{12,}|\bBearer\s+\S+|(?:password|api[_ -]?key|token)\s*[:=]\s*\S+",i.arg,re.I):
+                return Result("Enter your API key in Settings, not chat." if lang=="en" else "Introduce tu clave API en Ajustes, no en el chat.")
             r=ask_model(self.settings,i.arg,lang) or self.help(lang)
         else:r=self.help(lang)
         if r.sources:self.sources=r.sources
@@ -271,7 +318,12 @@ class Assistant:
         key=self.settings.get("twelve_key","")
         if not key:return []
         hits=[]
-        for symbol,conditions in list(self.settings["watch"].items()):
+        symbols=[(s,v) for s,v in self.settings["watch"].items() if any(not a["triggered"] for a in v)]
+        if not symbols:return []
+        offset=self.alert_cursor%len(symbols)
+        batch=(symbols[offset:]+symbols[:offset])[:4]
+        self.alert_cursor=(offset+len(batch))%len(symbols)
+        for symbol,conditions in batch:
             active=[a for a in conditions if not a["triggered"]]
             if not active:continue
             try:q=quote(symbol,key)

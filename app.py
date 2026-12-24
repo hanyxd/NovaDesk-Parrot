@@ -4,7 +4,7 @@ import tkinter as tk, tkinter.ttk as ttk
 import threading, queue, time, subprocess, sys, os, webbrowser
 from pathlib import Path
 from tkinter import messagebox
-from core import Assistant, Result, Source, language, parse, PROVIDERS, test_provider, quote, safe_url, write_settings, now, MODELS
+from core import Assistant, Result, Source, language, parse, PROVIDERS, account_map, provider_credentials, test_provider, quote, safe_url, write_settings, now, MODELS
 from voice import Voice
 BG="#0d141c";PANEL="#17222e";CARD="#1c2a38";INK="#edf4f5";MUTED="#9bb0bb";ACCENT="#4ed9be";BORDER="#2a4050"
 COPY={
@@ -88,7 +88,9 @@ class App:
             else:messagebox.showwarning("NovaDesk","Browser unavailable")
     def submit_entry(self):
         txt=self.entry.get().strip()
-        if txt:self.entry.delete(0,"end");self.submit(txt)
+        if txt:
+            if self.busy or self.polling:self.status.set("Please wait / Espera");return
+            self.entry.delete(0,"end");self.submit(txt)
     def submit(self,text,lang=None,from_voice=False):
         if self.busy or self.polling:
             self.logit("Please wait for current task / Espera a la tarea actual");return
@@ -145,10 +147,13 @@ class App:
                 if self.wake and not self.listening:self.root.after(600,lambda:self.start_listening(True) if self.wake else None)
             elif kind=="heard":
                 self.listening=False;text,lang,stopped=payload
-                if not stopped and text and not self.busy:self.submit(text,lang,True)
+                if not stopped and text and lang not in ("en","es"):
+                    self.status.set("English or Spanish only / Solo inglés o español")
+                    if self.wake:self.root.after(600,lambda:self.start_listening(True) if self.wake else None)
+                elif not stopped and text and not self.busy and not self.polling:self.submit(text,lang,True)
                 elif not self.busy:
                     self.status.set(COPY[self.lang]["status"])
-                    if self.wake and not stopped:self.root.after(400,lambda:self.start_listening(True) if self.wake else None)
+                    if self.wake and not self.polling:self.root.after(400,lambda:self.start_listening(True) if self.wake else None)
             elif kind=="mic_error":
                 self.listening=False;self.wake=False;self.change_lang(self.lang,save=False)
                 self.status.set("Voice setup or microphone unavailable / Voz no disponible")
@@ -171,6 +176,7 @@ class App:
     def poll(self):
         if self.polling:return
         if self.busy:self.logit("Try after current request / Intenta después");return
+        if self.listening:self.vo.stop()
         self.polling=True
         def run():
             try:r=self.bot.poll_alerts()
@@ -183,28 +189,60 @@ class App:
         tk.Label(pane,text="Conecta tus proveedores" if es else "Connect your providers",font=("Sans",20,"bold"),bg=BG,fg=INK).pack(anchor="w",pady=(0,10))
         tk.Label(pane,text="Tus claves se guardan solo en este PC." if es else "Your keys are stored only on this PC.",bg=BG,fg=MUTED).pack(anchor="w",pady=(0,10))
         def label(t):tk.Label(pane,text=t,bg=BG,fg=ACCENT,font=("Sans",10,"bold")).pack(anchor="w",pady=(8,2))
-        label("Proveedor IA / AI provider");pv=tk.StringVar(value=self.bot.settings.get("ai_provider","None"));ttk.Combobox(pane,textvariable=pv,values=["None",*PROVIDERS],state="readonly").pack(fill="x")
+        label("Proveedor IA / AI provider")
+        initial=self.bot.settings.get("ai_provider","None")
+        if initial not in PROVIDERS:initial="None"
+        pv=tk.StringVar(value=initial)
+        selector=ttk.Combobox(pane,textvariable=pv,values=["None",*PROVIDERS],state="readonly");selector.pack(fill="x")
+        accounts=account_map(self.bot.settings);current=[initial]
         def field(title,default="",secret=False):
-            label(title);var=tk.StringVar(value=default);tk.Entry(pane,textvariable=var,show="•" if secret else "",bg=CARD,fg=INK,insertbackground=ACCENT,relief="flat").pack(fill="x",ipady=7);return var
-        key=field("AI API key",self.bot.settings.get("ai_key",""),True);model=field("Model ID (optional)",self.bot.settings.get("ai_model",""));market=field("Twelve Data API key (market quotes)",self.bot.settings.get("twelve_key",""),True);city=field("Ciudad / Default city",self.bot.settings.get("city",""))
+            label(title);var=tk.StringVar(value=default);entry=tk.Entry(pane,textvariable=var,show="•" if secret else "",bg=CARD,fg=INK,insertbackground=ACCENT,relief="flat");entry.pack(fill="x",ipady=7);return var
+        credentials=provider_credentials(self.bot.settings)
+        key=field("AI API key",credentials["key"],True)
+        label("Modelo / Model (optional)")
+        model=tk.StringVar(value=credentials["model"])
+        modelbox=ttk.Combobox(pane,textvariable=model,values=[credentials["model"]] if credentials["model"] else []);modelbox.pack(fill="x")
+        market=field("Twelve Data API key (market quotes)",self.bot.settings.get("twelve_key",""),True)
+        city=field("Ciudad / Default city",self.bot.settings.get("city",""))
         result=tk.StringVar(value="Select a provider and paste your own key." if not es else "Elige un proveedor y pega tu clave.")
         tk.Label(pane,textvariable=result,bg=BG,fg=MUTED,wraplength=500,justify="left").pack(anchor="w",pady=12)
-        def values():return {"ai_provider":pv.get(),"ai_key":key.get().strip(),"ai_model":model.get().strip(),"twelve_key":market.get().strip(),"city":city.get().strip()}
+        def remember():
+            if current[0] in PROVIDERS:accounts[current[0]]={"key":key.get().strip(),"model":model.get().strip()}
+        def select_provider(event=None):
+            remember();current[0]=pv.get()
+            a=provider_credentials({"ai_provider":pv.get(),"ai_accounts":accounts})
+            key.set(a["key"]);model.set(a["model"])
+            modelbox.configure(values=[a["model"]] if a["model"] else [])
+            result.set("Enter the key for this provider / Introduce la clave de este proveedor")
+        selector.bind("<<ComboboxSelected>>",select_provider)
+        def values():
+            remember()
+            return {"ai_provider":pv.get(),"ai_accounts":{k:dict(v) for k,v in accounts.items()},"twelve_key":market.get().strip(),"city":city.get().strip()}
         def test(which):
-            vals=values();result.set("Testing… / Probando…")
+            vals=values();result.set("Testing… / Probando…");requested=pv.get();requested_key=key.get()
             def run():
+                ids=[]
                 try:
                     if which=="AI":
                         ids=test_provider(vals)
                         msg=f"Connected / Conectado · {len(ids)} models"
-                        if vals["ai_model"] and vals["ai_model"] not in ids:msg+=" · Model ID not listed"
                     else:
                         q=quote("AAPL",vals["twelve_key"]);msg=f"Connected / Conectado · AAPL · {q['time']}"
                 except Exception:msg="Connection failed / Error de conexión; check key, quota and network."
-                self.root.after(0,lambda:result.set(msg) if w.winfo_exists() else None)
+                def apply_result():
+                    if not w.winfo_exists():return
+                    if which=="AI" and (pv.get()!=requested or key.get()!=requested_key):return
+                    result.set(msg)
+                    if ids:modelbox.configure(values=ids)
+                try:self.root.after(0,apply_result)
+                except (tk.TclError,RuntimeError):pass
             threading.Thread(target=run,daemon=True).start()
         def save():
-            self.bot.settings.update(values());write_settings(self.bot.settings);result.set("Saved locally / Guardado localmente")
+            try:
+                self.bot.settings.update(values())
+                self.bot.settings.pop("ai_key",None);self.bot.settings.pop("ai_model",None)
+                write_settings(self.bot.settings);result.set("Saved locally / Guardado localmente")
+            except (ValueError,OSError):result.set("Cannot save settings / No se pueden guardar los ajustes")
         row=tk.Frame(pane,bg=BG);row.pack(fill="x")
         for t,func in [("Test AI",lambda:test("AI")),("Test market",lambda:test("market")),("Save / Guardar",save)]:self.button(row,t,func,t.startswith("Save")).pack(side="left",padx=(0,4))
         self.button(pane,COPY[self.lang]["setup"],self.setup_voice).pack(fill="x",pady=10)
