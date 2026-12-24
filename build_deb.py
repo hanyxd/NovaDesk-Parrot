@@ -1,7 +1,7 @@
 from pathlib import Path
 import os,tarfile,tempfile,subprocess,zipfile
 a=Path(__file__).resolve().parent
-files=["core.py","voice.py","app.py","setup_voice.py","requirements.txt","requirements-voice.txt","bootstrap.py","icon.svg","README.md","VERSION"]
+files=["core.py","voice.py","app.py","setup_voice.py","requirements.txt","requirements-voice.txt","bootstrap.py","icon.svg","README.md","VERSION","LICENSE","NOTICE"]
 out=Path("/tmp/NovaDesk-Parrot_0.1.0_all.deb")
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp); data=d/"data"; ctl=d/"control"; data.mkdir();ctl.mkdir()
@@ -22,7 +22,7 @@ Version: 0.1.0
 Section: utils
 Priority: optional
 Architecture: all
-Maintainer: NovaDesk Project
+Maintainer: NovaDesk Project <hanyxd@users.noreply.github.com>
 Depends: python3 (>= 3.10), python3-venv, python3-tk, libportaudio2, alsa-utils
 Description: NovaDesk bilingual voice and research desk
  Independent preview for Parrot OS. User-local voice setup and optional

@@ -88,6 +88,7 @@ permissions, watchlist and alert logic, source opening, desktop allowlist, quote
 and weather handling. Live Spanish weather and English/Spanish news were
 queried successfully on Omarchy; the UI was launched with a temporary Tk
 runtime and both language layouts and the settings dialog were checked.
+Both English and Spanish Piper models and multilingual Whisper base were downloaded and loaded on CPU in an isolated Python 3.12 environment.
 The exact Parrot 7 installation, real microphone and speaker playback, and
 private AI/market provider keys require testing on the friend's PC.
 
