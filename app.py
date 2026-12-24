@@ -1,15 +1,15 @@
 """NovaDesk Parrot desktop UI. No privileged service and no network listener."""
 from __future__ import annotations
 import tkinter as tk, tkinter.ttk as ttk
-import threading, queue, time, subprocess, sys, os, webbrowser
+import threading, queue, time, subprocess, sys, os, webbrowser, math
 from pathlib import Path
 from tkinter import messagebox
 from core import Assistant, Result, Source, language, parse, PROVIDERS, account_map, provider_credentials, test_provider, quote, safe_url, write_settings, now, MODELS
 from voice import Voice
-BG="#0d141c";PANEL="#17222e";CARD="#1c2a38";INK="#edf4f5";MUTED="#9bb0bb";ACCENT="#4ed9be";BORDER="#2a4050"
+BG="#0c111b";NAV="#131c2a";PANEL="#101826";CARD="#1c293c";INK="#edf3fb";MUTED="#92a5be";ACCENT="#78baff";BORDER="#24334a";MINT="#69e6cf"
 COPY={
-"en":{"subtitle":"VOICE RESEARCH DESK  /  PRIVATE EDITION","placeholder":"Ask about markets, weather, news or your desktop…","mic":"🎙 Speak","wake":"Hands-free","stop":"Stop microphone","voice":"Speak replies","send":"Send","settings":"Settings","watch":"Watchlist","welcome":"Hello. I’m NovaDesk.","hint":"Try speaking English or Spanish. Sources will be shown beside each answer.","status":"Ready · microphone off","sources":"Sources","timeline":"ACTIVITY","examples":["Weather in Madrid","News about financial markets","Device status","Open browser"],"busy":"Working…","listen":"Listening locally…","wake_status":"Listening locally for NovaDesk…","alert":"Check price alerts","setup":"Set up offline voice"},
-"es":{"subtitle":"ASISTENTE DE INVESTIGACIÓN  /  EDICIÓN PRIVADA","placeholder":"Pregunta por mercados, clima, noticias o tu escritorio…","mic":"🎙 Hablar","wake":"Manos libres","stop":"Detener micrófono","voice":"Leer respuestas","send":"Enviar","settings":"Ajustes","watch":"Seguimiento","welcome":"Hola. Soy NovaDesk.","hint":"Habla en inglés o español. Las fuentes aparecen con la respuesta.","status":"Listo · micrófono apagado","sources":"Fuentes","timeline":"ACTIVIDAD","examples":["Clima en Madrid","Noticias sobre los mercados","Estado del sistema","Abre navegador"],"busy":"Procesando…","listen":"Escuchando localmente…","wake_status":"Escuchando localmente por NovaDesk…","alert":"Comprobar alertas","setup":"Configurar voz offline"}
+"en":{"subtitle":"LOCAL WORKSPACE  /  PARROT EDITION","placeholder":"Ask about markets, weather, news or your desktop…","mic":"🎙 Speak","wake":"Hands-free","stop":"Stop microphone","voice":"Speak replies","send":"Send","settings":"Settings","watch":"Watchlist","welcome":"Hello. I’m NovaDesk.","hint":"Try speaking English or Spanish. Sources will be shown beside each answer.","status":"Ready · microphone off","sources":"Sources","timeline":"ACTIVITY","examples":["Weather in Madrid","News about financial markets","Device status","Open browser"],"busy":"Working…","listen":"Listening locally…","wake_status":"Listening locally for NovaDesk…","alert":"Check price alerts","setup":"Set up offline voice"},
+"es":{"subtitle":"ESPACIO LOCAL  /  EDICIÓN PARROT","placeholder":"Pregunta por mercados, clima, noticias o tu escritorio…","mic":"🎙 Hablar","wake":"Manos libres","stop":"Detener micrófono","voice":"Leer respuestas","send":"Enviar","settings":"Ajustes","watch":"Seguimiento","welcome":"Hola. Soy NovaDesk.","hint":"Habla en inglés o español. Las fuentes aparecen con la respuesta.","status":"Listo · micrófono apagado","sources":"Fuentes","timeline":"ACTIVIDAD","examples":["Clima en Madrid","Noticias sobre los mercados","Estado del sistema","Abre navegador"],"busy":"Procesando…","listen":"Escuchando localmente…","wake_status":"Escuchando localmente por NovaDesk…","alert":"Comprobar alertas","setup":"Configurar voz offline"}
 }
 class App:
     def __init__(self,root,preview=False):
@@ -18,69 +18,240 @@ class App:
         self.lang=self.bot.settings.get("language","en")
         if self.lang not in COPY:self.lang="en"
         self.preview=preview
-        self.root.title("NovaDesk · Parrot Edition");self.root.geometry("1050x710");self.root.minsize(780,540);self.root.configure(bg=BG)
+        self.root.title("NovaDesk · Parrot Edition");self.root.geometry("1210x750");self.root.minsize(780,550);self.root.configure(bg=BG)
         self.root.protocol("WM_DELETE_WINDOW",self.close)
         self.langvar=tk.StringVar(value=self.lang);self.speech=tk.BooleanVar(value=True);self.alerts=tk.BooleanVar(value=False)
         self.status=tk.StringVar(value=COPY[self.lang]["status"])
         self.theme()
-        self.top=tk.Frame(root,bg=BG,padx=24,pady=16);self.top.pack(fill="x")
-        self.brand=tk.Label(self.top,text="✦   NovaDesk",font=("Sans",23,"bold"),fg=INK,bg=BG);self.brand.pack(side="left")
-        self.setting_btn=self.button(self.top,"Settings",self.settings);self.setting_btn.pack(side="right",padx=(7,0))
-        self.langselect=ttk.Combobox(self.top,textvariable=self.langvar,values=["en","es"],state="readonly",width=5);self.langselect.pack(side="right")
+        self.mode="chat";self.tools_visible=None;self._layout_width=0
+        self.sessions=[];self.session_index=-1
+        self.draft=tk.StringVar()
+        self.motion=tk.BooleanVar(value=True)
+        self.voice_status=tk.StringVar(value="Ready")
+        self.voice_detail=tk.StringVar(value="Microphone off")
+        self.voice_latest=tk.StringVar(value="Say “Hey NovaDesk” after enabling hands-free.")
+        self.session_header=tk.StringVar(value="New conversation")
+        # Flat top rail inspired by Hermes' conversation-first shell.
+        self.top=tk.Frame(root,bg=BG,padx=17,pady=11);self.top.pack(fill="x")
+        mark=tk.Canvas(self.top,width=33,height=33,bg=BG,highlightthickness=0);mark.pack(side="left",padx=(0,7))
+        mark.create_oval(3,3,30,30,fill="#192b43",outline="#365783")
+        mark.create_polygon(16.5,5,19.5,13,28,16.5,19.5,20,16.5,28,13,20,5,16.5,13,13,fill=ACCENT,outline="")
+        self.brand=tk.Label(self.top,text="NovaDesk",font=("Sans",18,"bold"),fg=INK,bg=BG);self.brand.pack(side="left")
+        self.sub=tk.Label(self.top,text="",font=("Sans",9,"bold"),fg=MUTED,bg=BG,padx=12);self.sub.pack(side="left")
+        self.setting_btn=self.button(self.top,"Settings",self.settings,quiet=True);self.setting_btn.pack(side="right",padx=(6,0))
+        self.tools_btn=self.button(self.top,"Tools",self.toggle_tools,quiet=True);self.tools_btn.pack(side="right",padx=5)
+        self.langselect=ttk.Combobox(self.top,textvariable=self.langvar,values=["en","es"],state="readonly",width=4);self.langselect.pack(side="right",padx=4)
         self.langselect.bind("<<ComboboxSelected>>",lambda e:self.change_lang(self.langvar.get()))
-        self.sub=tk.Label(root,font=("Sans",10,"bold"),fg=ACCENT,bg=BG,padx=25);self.sub.pack(anchor="w")
-        self.content=tk.Frame(root,bg=BG,padx=24,pady=15);self.content.pack(fill="both",expand=True)
-        self.left=tk.Frame(self.content,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);self.left.pack(side="left",fill="both",expand=True,padx=(0,12))
-        self.right=tk.Frame(self.content,bg=PANEL,highlightbackground=BORDER,highlightthickness=1,width=260);self.right.pack(side="right",fill="both");self.right.pack_propagate(False)
-        self.transcript=tk.Text(self.left,wrap="word",height=6,bg=PANEL,fg=INK,font=("Sans",12),padx=18,pady=18,relief="flat",borderwidth=0,state="disabled")
-        self.transcript.tag_config("user",foreground=ACCENT,font=("Sans",11,"bold"),spacing1=12)
-        self.transcript.tag_config("assistant",foreground=INK,font=("Sans",12),spacing1=4,spacing3=8)
-        self.transcript.tag_config("meta",foreground=MUTED,font=("Sans",10))
-        self.transcript.pack(fill="both",expand=True)
-        self.examples=tk.Frame(self.left,bg=PANEL);self.examples.pack(fill="x",padx=12,pady=(4,10))
-        self.entry=tk.Entry(self.left,bg=CARD,fg=INK,insertbackground=ACCENT,font=("Sans",13),relief="flat",borderwidth=0)
-        self.entry.pack(fill="x",padx=15,ipady=10)
-        self.entry.bind("<Return>",lambda e:self.submit_entry())
-        self.row=tk.Frame(self.left,bg=PANEL);self.row.pack(fill="x",padx=13,pady=13)
-        self.micbtn=self.button(self.row,"",self.mic,accent=True);self.micbtn.pack(side="left")
-        self.wakebtn=self.button(self.row,"",self.toggle_wake);self.wakebtn.pack(side="left",padx=5)
-        self.stopbtn=self.button(self.row,"",self.stop_voice);self.stopbtn.pack(side="left")
+        tk.Frame(root,bg=BORDER,height=1).pack(fill="x")
+        self.content=tk.Frame(root,bg=BG);self.content.pack(fill="both",expand=True)
+        self.content.grid_rowconfigure(0,weight=1);self.content.grid_columnconfigure(1,weight=1)
+        # Workspace sessions are deliberately kept in memory, independent of the original app.
+        self.nav=tk.Frame(self.content,bg=NAV,width=205);self.nav.grid(row=0,column=0,sticky="nsew");self.nav.pack_propagate(False)
+        self.navtitle=tk.Label(self.nav,text="WORKSPACE",font=("Sans",9,"bold"),fg=MUTED,bg=NAV,padx=14,pady=16);self.navtitle.pack(anchor="w")
+        self.newbtn=self.button(self.nav,"＋ New chat",self.new_chat,accent=True);self.newbtn.pack(fill="x",padx=12,pady=(0,8))
+        self.nav_chat=self.button(self.nav,"◉  Chat",lambda:self.show_mode("chat"),quiet=True);self.nav_chat.config(anchor="w",padx=12);self.nav_chat.pack(fill="x",padx=12,pady=3)
+        self.nav_voice=self.button(self.nav,"◌  Voice mode",lambda:self.show_mode("voice"),quiet=True);self.nav_voice.config(anchor="w",padx=12);self.nav_voice.pack(fill="x",padx=12,pady=3)
+        self.nav_watch=self.button(self.nav,"◇  Watchlist",lambda:self.submit("watchlist"),quiet=True);self.nav_watch.config(anchor="w",padx=12);self.nav_watch.pack(fill="x",padx=12,pady=3)
+        self.nav_settings=self.button(self.nav,"⚙  Settings",self.settings,quiet=True);self.nav_settings.config(anchor="w",padx=12);self.nav_settings.pack(fill="x",padx=12,pady=3)
+        tk.Frame(self.nav,bg=BORDER,height=1).pack(fill="x",padx=12,pady=10)
+        self.recent=tk.Label(self.nav,text="RECENT CHATS",bg=NAV,fg=MUTED,font=("Sans",9,"bold"),padx=14,pady=5);self.recent.pack(anchor="w")
+        self.session_list=tk.Listbox(self.nav,bg=NAV,fg=INK,selectbackground="#263e59",selectforeground=INK,activestyle="none",borderwidth=0,highlightthickness=0,font=("Sans",10),height=5,exportselection=False)
+        self.session_list.pack(fill="both",expand=True,padx=12,pady=(0,8))
+        self.session_list.bind("<<ListboxSelect>>",self.select_session)
+        self.localbadge=tk.Label(self.nav,text="●  LOCAL WORKSPACE\n     Mic off at startup",font=("Sans",9),fg=MINT,bg=NAV,justify="left",padx=12,pady=13);self.localbadge.pack(side="bottom",anchor="w")
+        self.main=tk.Frame(self.content,bg=BG);self.main.grid(row=0,column=1,sticky="nsew")
+        self.main.grid_rowconfigure(1,weight=1);self.main.grid_columnconfigure(0,weight=1)
+        self.header=tk.Frame(self.main,bg=BG,padx=17,pady=10);self.header.grid(row=0,column=0,sticky="ew")
+        self.title_label=tk.Label(self.header,textvariable=self.session_header,bg=BG,fg=INK,font=("Sans",13,"bold"));self.title_label.pack(side="left")
+        self.voice_tab=self.button(self.header,"◌ Voice",lambda:self.show_mode("voice"),quiet=True);self.voice_tab.pack(side="right",padx=3)
+        self.chat_tab=self.button(self.header,"Chat",lambda:self.show_mode("chat"),quiet=True);self.chat_tab.pack(side="right",padx=3)
+        # Chat surface. Composer pins to bottom when transcript grows.
+        self.left=tk.Frame(self.main,bg=BG);self.left.grid(row=1,column=0,sticky="nsew")
+        compose=tk.Frame(self.left,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);compose.pack(side="bottom",fill="x",padx=15,pady=(5,12))
+        self.examples=tk.Frame(compose,bg=PANEL);self.examples.pack(fill="x",padx=9,pady=(7,3))
+        self.entry=tk.Entry(compose,textvariable=self.draft,bg=CARD,fg=INK,insertbackground=ACCENT,font=("Sans",13),relief="flat",borderwidth=0,highlightthickness=0)
+        self.entry.pack(fill="x",padx=10,ipady=9,pady=(5,2));self.entry.bind("<Return>",lambda e:self.submit_entry())
+        self.row=tk.Frame(compose,bg=PANEL);self.row.pack(fill="x",padx=9,pady=6)
+        self.micbtn=self.button(self.row,"",self.mic,quiet=True);self.micbtn.pack(side="left")
+        self.wakebtn=self.button(self.row,"",self.toggle_wake,quiet=True);self.wakebtn.pack(side="left",padx=3)
+        self.stopbtn=self.button(self.row,"",self.stop_voice,quiet=True);self.stopbtn.pack(side="left",padx=1)
         self.sendbtn=self.button(self.row,"",self.submit_entry,accent=True);self.sendbtn.pack(side="right")
-        self.statuslabel=tk.Label(self.left,textvariable=self.status,bg=PANEL,fg=MUTED,font=("Sans",10),pady=8);self.statuslabel.pack(anchor="w",padx=13)
-        self.source_label=tk.Label(self.right,fg=ACCENT,bg=PANEL,font=("Sans",12,"bold"),pady=13);self.source_label.pack(anchor="w",padx=14)
-        self.source_panel=tk.Frame(self.right,bg=PANEL);self.source_panel.pack(fill="x",padx=12,pady=(0,9))
-        self.source_scroll=tk.Canvas(self.source_panel,bg=PANEL,height=165,highlightthickness=0,borderwidth=0)
+        self.statuslabel=tk.Label(compose,textvariable=self.status,bg=PANEL,fg=MUTED,font=("Sans",9),pady=3);self.statuslabel.pack(anchor="w",padx=10,pady=(0,4))
+        self.transcript=tk.Text(self.left,wrap="word",height=4,bg=BG,fg=INK,font=("Sans",12),padx=22,pady=12,relief="flat",borderwidth=0,highlightthickness=0,state="disabled")
+        self.transcript.tag_config("user",foreground=ACCENT,font=("Sans",10,"bold"),spacing1=16)
+        self.transcript.tag_config("assistant",foreground=INK,font=("Sans",12),spacing1=5,spacing3=8,lmargin1=10,lmargin2=10)
+        self.transcript.tag_config("meta",foreground=MUTED,font=("Sans",10,"bold"),spacing1=10)
+        self.transcript.pack(fill="both",expand=True,padx=12)
+        # Dedicated voice surface: an animated state orb, shared controller and last answer.
+        self.voiceview=tk.Frame(self.main,bg=BG)
+        voice_bottom=tk.Frame(self.voiceview,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);voice_bottom.pack(side="bottom",fill="x",padx=22,pady=(0,12))
+        self.vlatest=tk.Label(voice_bottom,textvariable=self.voice_latest,bg=PANEL,fg=INK,font=("Sans",11),justify="left",wraplength=500,padx=14,pady=8);self.vlatest.pack(fill="x")
+        self.voice_entry=tk.Entry(voice_bottom,textvariable=self.draft,bg=CARD,fg=INK,insertbackground=ACCENT,font=("Sans",12),relief="flat",borderwidth=0)
+        self.voice_entry.pack(fill="x",padx=10,ipady=7);self.voice_entry.bind("<Return>",lambda e:self.submit_entry())
+        controls=tk.Frame(voice_bottom,bg=PANEL);controls.pack(fill="x",padx=8,pady=7)
+        self.vmic=self.button(controls,"",self.mic,accent=True);self.vmic.pack(side="left")
+        self.vwake=self.button(controls,"",self.toggle_wake);self.vwake.pack(side="left",padx=3)
+        self.vstop=self.button(controls,"",self.stop_voice);self.vstop.pack(side="left",padx=2)
+        self.vsend=self.button(controls,"",self.submit_entry);self.vsend.pack(side="right")
+        self.orb=tk.Canvas(self.voiceview,bg=BG,highlightthickness=0,width=264,height=180);self.orb.pack(fill="both",expand=True,padx=15,pady=(0,2))
+        self.orb.bind("<Configure>",lambda e:self.draw_orb() if self.mode=="voice" else None)
+        self.voice_title=tk.Label(self.voiceview,textvariable=self.voice_status,font=("Sans",16,"bold"),bg=BG,fg=INK);self.voice_title.pack(pady=(0,2))
+        self.voice_caption=tk.Label(self.voiceview,textvariable=self.voice_detail,font=("Sans",10),bg=BG,fg=MUTED);self.voice_caption.pack(pady=(0,8))
+        # Tool context panel, independently collapsible.
+        self.right=tk.Frame(self.content,bg=NAV,width=250);self.right.grid(row=0,column=2,sticky="nsew");self.right.pack_propagate(False)
+        self.source_label=tk.Label(self.right,fg=INK,bg=NAV,font=("Sans",12,"bold"),pady=12);self.source_label.pack(anchor="w",padx=14)
+        self.source_panel=tk.Frame(self.right,bg=NAV);self.source_panel.pack(fill="x",padx=12,pady=(0,8))
+        self.source_scroll=tk.Canvas(self.source_panel,bg=NAV,height=135,highlightthickness=0,borderwidth=0)
         sb=ttk.Scrollbar(self.source_panel,orient="vertical",command=self.source_scroll.yview)
-        self.source_scroll.configure(yscrollcommand=sb.set)
-        self.source_scroll.pack(side="left",fill="both",expand=True);sb.pack(side="right",fill="y")
-        self.source_frame=tk.Frame(self.source_scroll,bg=PANEL)
-        item=self.source_scroll.create_window((0,0),window=self.source_frame,anchor="nw")
+        self.source_scroll.configure(yscrollcommand=sb.set);self.source_scroll.pack(side="left",fill="both",expand=True);sb.pack(side="right",fill="y")
+        self.source_frame=tk.Frame(self.source_scroll,bg=NAV);item=self.source_scroll.create_window((0,0),window=self.source_frame,anchor="nw")
         self.source_frame.bind("<Configure>",lambda e:self.source_scroll.configure(scrollregion=self.source_scroll.bbox("all")))
         self.source_scroll.bind("<Configure>",lambda e:self.source_scroll.itemconfigure(item,width=e.width))
-        self.watchbtn=self.button(self.right,"",lambda:self.submit("watchlist"));self.watchbtn.pack(fill="x",padx=12,pady=4)
-        self.alertbtn=self.button(self.right,"",self.manual_poll);self.alertbtn.pack(fill="x",padx=12,pady=3)
-        self.soundcheck=tk.Checkbutton(self.right,text="",variable=self.speech,bg=PANEL,fg=INK,selectcolor=CARD,activebackground=PANEL,activeforeground=INK);self.soundcheck.pack(anchor="w",padx=10,pady=5)
-        self.autocheck=tk.Checkbutton(self.right,text="Monitor alerts (10 min)",variable=self.alerts,bg=PANEL,fg=INK,selectcolor=CARD,activebackground=PANEL,activeforeground=INK);self.autocheck.pack(anchor="w",padx=10,pady=3)
-        self.loglabel=tk.Label(self.right,bg=PANEL,fg=ACCENT,font=("Sans",10,"bold"),pady=10);self.loglabel.pack(anchor="w",padx=13)
-        self.log=tk.Text(self.right,bg=BG,fg=MUTED,height=3,wrap="word",font=("Sans",9),relief="flat",state="disabled");self.log.pack(fill="both",expand=True,padx=12,pady=(0,12))
+        self.watchbtn=self.button(self.right,"",lambda:self.submit("watchlist"),quiet=True);self.watchbtn.pack(fill="x",padx=12,pady=3)
+        self.alertbtn=self.button(self.right,"",self.manual_poll,quiet=True);self.alertbtn.pack(fill="x",padx=12,pady=3)
+        self.soundcheck=tk.Checkbutton(self.right,text="",variable=self.speech,bg=NAV,fg=INK,selectcolor=CARD,activebackground=NAV,activeforeground=INK,highlightthickness=0);self.soundcheck.pack(anchor="w",padx=10,pady=3)
+        self.autocheck=tk.Checkbutton(self.right,text="",variable=self.alerts,bg=NAV,fg=INK,selectcolor=CARD,activebackground=NAV,activeforeground=INK,highlightthickness=0);self.autocheck.pack(anchor="w",padx=10,pady=2)
+        self.motioncheck=tk.Checkbutton(self.right,text="Animate voice",variable=self.motion,bg=NAV,fg=INK,selectcolor=CARD,activebackground=NAV,activeforeground=INK,highlightthickness=0);self.motioncheck.pack(anchor="w",padx=10,pady=2)
+        self.loglabel=tk.Label(self.right,bg=NAV,fg=MUTED,font=("Sans",9,"bold"),pady=8);self.loglabel.pack(anchor="w",padx=13)
+        self.log=tk.Text(self.right,bg=BG,fg=MUTED,height=3,wrap="word",font=("Sans",9),relief="flat",highlightthickness=0,state="disabled");self.log.pack(fill="both",expand=True,padx=12,pady=(0,12))
+        self.root.bind("<Configure>",self.layout)
+        self.new_chat(initial=True)
+        self._orb_phase=0
+        self.root.after(80,self.animate)
         self.change_lang(self.lang,save=False)
-        self.append("NovaDesk",COPY[self.lang]["welcome"]+"\n"+COPY[self.lang]["hint"])
         self.logit("Local app · no broker access / sin acceso a bróker")
         self.root.after(75,self.drain);self.root.after(600_000,self.timer)
-        self.entry.focus_set()
+        self.show_mode("chat")
     def theme(self):
         style=ttk.Style();style.theme_use("clam")
         style.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=INK,arrowcolor=ACCENT,bordercolor=BORDER)
         style.map("TCombobox",fieldbackground=[("readonly",CARD)],foreground=[("readonly",INK)])
-    def button(self,parent,text,command,accent=False):
-        return tk.Button(parent,text=text,command=command,bg=ACCENT if accent else CARD,fg=BG if accent else INK,activebackground=ACCENT,activeforeground=BG,relief="flat",font=("Sans",10,"bold"),padx=10,pady=7,cursor="hand2")
+    def button(self,parent,text,command,accent=False,quiet=False):
+        base=parent.cget("bg") if quiet else CARD
+        b=tk.Button(parent,text=text,command=command,bg=ACCENT if accent else base,fg=BG if accent else INK,activebackground="#99ccff" if accent else "#2a3c55",activeforeground=BG if accent else INK,relief="flat",borderwidth=0,highlightthickness=0,font=("Sans",10,"bold"),padx=9,pady=6,cursor="hand2")
+        if not accent:
+            b.bind("<Enter>",lambda e:b.config(bg="#283b55"))
+            b.bind("<Leave>",lambda e:b.config(bg=base))
+        return b
+    def layout(self,e=None):
+        if e is not None and e.widget is not self.root:return
+        w=self.root.winfo_width()
+        if w<=1:return
+        if w<850:self.nav.grid_remove()
+        else:self.nav.grid()
+        if self.tools_visible is False or (self.tools_visible is None and w<1030):self.right.grid_remove()
+        else:self.right.grid()
+        if w<1060:self.sub.pack_forget()
+        elif not self.sub.winfo_manager():self.sub.pack(side="left")
+        self.vlatest.configure(wraplength=max(320,self.main.winfo_width()-80))
+    def toggle_tools(self):
+        self.tools_visible=not self.right.winfo_ismapped();self.layout()
+    def show_mode(self,mode):
+        self.mode=mode
+        if mode=="voice":
+            self.left.grid_remove();self.voiceview.grid(row=1,column=0,sticky="nsew")
+            self.voice_entry.focus_set();self.draw_orb()
+        else:
+            self.voiceview.grid_remove();self.left.grid(row=1,column=0,sticky="nsew");self.entry.focus_set()
+        self.chat_tab.config(fg=ACCENT if mode=="chat" else MUTED)
+        self.voice_tab.config(fg=ACCENT if mode=="voice" else MUTED)
+        self.nav_chat.config(fg=ACCENT if mode=="chat" else INK);self.nav_voice.config(fg=ACCENT if mode=="voice" else INK)
+    def new_chat(self,initial=False):
+        if not initial and (self.busy or self.listening or self.polling):
+            self.status.set("Stop or finish current request first / Termina la tarea actual");return
+        if self.session_index>=0:self._store_session()
+        self.sessions.append({"title":"Nueva conversación" if self.lang=="es" else "New conversation","untitled":True,"messages":[],"sources":[],"search":None})
+        self.session_index=len(self.sessions)-1
+        self.bot.sources=[];self.bot.last_search=None;self.draft.set("")
+        self.transcript.config(state="normal");self.transcript.delete("1.0","end");self.transcript.config(state="disabled")
+        self.sources([]);self._session_rows()
+        self.append("NovaDesk",COPY[self.lang]["welcome"]+"\n"+COPY[self.lang]["hint"])
+        if not initial:self.show_mode("chat")
+    def _store_session(self):
+        if self.session_index>=0:
+            a=self.sessions[self.session_index];a["sources"]=list(self.bot.sources);a["search"]=self.bot.last_search
+    def _session_rows(self):
+        self.session_list.delete(0,"end")
+        for a in self.sessions:self.session_list.insert("end",a["title"])
+        if self.session_index>=0:
+            self.session_list.selection_set(self.session_index);self.session_list.see(self.session_index);self.session_header.set(self.sessions[self.session_index]["title"])
+    def select_session(self,event=None):
+        sel=self.session_list.curselection()
+        if not sel or sel[0]==self.session_index:return
+        if self.busy or self.listening or self.polling:self._session_rows();return
+        self._store_session();self.session_index=sel[0];a=self.sessions[self.session_index]
+        self.bot.sources=list(a["sources"]);self.bot.last_search=a["search"]
+        self.transcript.config(state="normal");self.transcript.delete("1.0","end");self.transcript.config(state="disabled")
+        for who,text in a["messages"]:self._append_visible(who,text)
+        latest=next((text for who,text in reversed(a["messages"]) if who=="NovaDesk"),COPY[self.lang]["welcome"])
+        self.voice_latest.set(" ".join(latest.split())[:280]+("…" if len(latest)>280 else ""));self.draft.set("")
+        self.sources(a["sources"]);self._session_rows();self.show_mode("chat")
+    def animate(self):
+        if self.closing:return
+        if self.mode=="voice":
+            self._orb_phase=(self._orb_phase+3)%360
+            self.draw_orb()
+        self.root.after(80 if self.motion.get() else 500,self.animate)
+    def draw_orb(self):
+        if self.closing or not hasattr(self,"orb"):return
+        c=self.orb;c.delete("all")
+        w=max(1,c.winfo_width());h=max(1,c.winfo_height());cx=w/2;cy=h/2
+        r=max(25,min(w/2-20,h/2-9,153));t=math.radians(getattr(self,"_orb_phase",0)) if self.motion.get() else 0
+        playback=self.vo.process
+        speaking=playback is not None and playback.poll() is None
+        listening=self.listening and not self.vo.cancel.is_set()
+        active=bool(self.busy or self.polling)
+        es=self.lang=="es"
+        if speaking:state="Hablando" if es else "Speaking";detail="Voz local · micrófono apagado" if es else "Local voice · microphone off";color=MINT
+        elif listening:state="Escuchando" if es else "Listening";detail=("Activación por NovaDesk" if es else "Waiting for NovaDesk wake phrase") if self.wake else ("Micrófono activo · local" if es else "Microphone active · local");color=MINT
+        elif active:state="Procesando" if es else "Working";detail="Procesando tu solicitud" if es else "Processing your request";color="#f4ba77"
+        else:state="Hola, soy NovaDesk" if es else "Hello, I’m NovaDesk";detail="Micrófono apagado • pulsa Hablar o Manos libres" if es else "Microphone off • press Speak or Hands-free";color=ACCENT
+        self.voice_status.set(state);self.voice_detail.set(detail)
+        signal=min(1.,max(0.,getattr(self.vo,"level",0.)*16)) if listening else 0.
+        pulse=(0.7+0.3*math.sin(t*2)) if self.motion.get() else 1.
+        for i in range(10,0,-1):
+            rr=r*(0.68+i*0.025);shade=14+i*2
+            c.create_oval(cx-rr,cy-rr,cx+rr,cy+rr,fill="#%02x%02x%02x"%(shade,shade+10,shade+28),outline="")
+        for rr in (r*.9,r*.77,r*.62,r*.46):
+            c.create_oval(cx-rr,cy-rr,cx+rr,cy+rr,outline="#294361",width=1)
+        for i in range(48):
+            angle=t*.33+i*math.tau/48
+            rr=r*(.91+.025*(i%4==0));r2=rr+4+(4 if i%4==0 else 0)
+            c.create_line(cx+rr*math.cos(angle),cy+rr*math.sin(angle),cx+r2*math.cos(angle),cy+r2*math.sin(angle),fill="#3b587a",width=1)
+        for rr,extent,sgn in ((r*.88,78,1),(r*.72,112,-1),(r*.56,48,1)):
+            c.create_arc(cx-rr,cy-rr,cx+rr,cy+rr,start=math.degrees(t)*sgn+15,extent=extent,style="arc",outline=color,width=3)
+        rr=r*(.27+signal*.12+(.025*pulse if active or listening or speaking else 0))
+        c.create_oval(cx-rr,cy-rr,cx+rr,cy+rr,fill="#162f49",outline=color,width=2)
+        for i in range(11):
+            height=(3+abs(math.sin(i*.8+t*2))*((8+signal*28) if listening or speaking else 6 if active else 2))*r/90
+            x=cx+(i-5)*r*.063;c.create_line(x,cy-height,x,cy+height,fill=color,width=2)
+
     def change_lang(self,lang,save=True):
         self.lang=lang;self.langvar.set(lang);c=COPY[lang]
         self.sub.config(text=c["subtitle"]);self.setting_btn.config(text=c["settings"]);self.micbtn.config(text=c["mic"]);self.wakebtn.config(text=c["wake"]+(" ✓" if self.wake else ""));self.stopbtn.config(text=c["stop"]);self.sendbtn.config(text=c["send"]);self.source_label.config(text=c["sources"]);self.watchbtn.config(text=c["watch"]);self.alertbtn.config(text=c["alert"]);self.soundcheck.config(text=c["voice"]);self.loglabel.config(text=c["timeline"]);self.autocheck.config(text="Vigilar alertas (10 min)" if lang=="es" else "Monitor alerts (10 min)")
         for child in self.examples.winfo_children():child.destroy()
-        for text in c["examples"]:self.button(self.examples,text,lambda t=text:self.submit(t)).pack(side="left",padx=3)
+        for i,text in enumerate(c["examples"]):
+            self.button(self.examples,text,lambda t=text:self.submit(t),quiet=True).grid(row=i//2,column=i%2,sticky="w",padx=2,pady=1)
+        self.newbtn.config(text="＋ Nuevo chat" if lang=="es" else "＋ New chat")
+        self.navtitle.config(text="ESPACIO DE TRABAJO" if lang=="es" else "WORKSPACE")
+        self.recent.config(text="CHATS RECIENTES" if lang=="es" else "RECENT CHATS")
+        self.nav_voice.config(text="◌  Modo de voz" if lang=="es" else "◌  Voice mode")
+        self.nav_watch.config(text="◇  "+c["watch"]);self.nav_settings.config(text="⚙  "+c["settings"])
+        self.tools_btn.config(text="Herramientas" if lang=="es" else "Tools")
+        self.voice_tab.config(text="◌ Voz" if lang=="es" else "◌ Voice")
+        self.vmic.config(text=c["mic"]);self.vwake.config(text=c["wake"]+(" ✓" if self.wake else ""));self.vstop.config(text=c["stop"]);self.vsend.config(text=c["send"])
+        self.motioncheck.config(text="Animar voz" if lang=="es" else "Animate voice")
+        self.localbadge.config(text="●  ESPACIO LOCAL\n     Micrófono apagado al iniciar" if lang=="es" else "●  LOCAL WORKSPACE\n     Mic off at startup")
+        if not self.busy and not self.listening and not self.polling:self.status.set(c["status"])
         if save and not self.preview:self.bot.settings["language"]=lang;write_settings(self.bot.settings)
     def append(self,who,text):
+        if self.session_index>=0:
+            a=self.sessions[self.session_index];a["messages"].append((who,text))
+            if who!="NovaDesk" and a.get("untitled"):
+                a["title"]=" ".join(text.split())[:34];a["untitled"]=False;self._session_rows()
+        if who=="NovaDesk":self.voice_latest.set(" ".join(text.split())[:280]+("…" if len(text)>280 else ""))
+        self._append_visible(who,text)
+    def _append_visible(self,who,text):
         self.transcript.config(state="normal")
         self.transcript.insert("end",who.upper()+"\n","user" if who!="NovaDesk" else "meta")
         self.transcript.insert("end",text+"\n\n","assistant");self.transcript.config(state="disabled");self.transcript.see("end")
@@ -89,8 +260,9 @@ class App:
     def sources(self,items):
         for child in self.source_frame.winfo_children():child.destroy()
         self.source_scroll.yview_moveto(0)
+        if not items:tk.Label(self.source_frame,text="Sources appear here" if self.lang=="en" else "Las fuentes aparecen aquí",bg=NAV,fg=MUTED,font=("Sans",10),justify="left",wraplength=180).pack(anchor="w",pady=8);return
         for i,s in enumerate(items):
-            btn=tk.Button(self.source_frame,text=f"{i+1}. {s.title}\n{s.label}",wraplength=224,justify="left",anchor="w",font=("Sans",10),bg=CARD,fg=INK,relief="flat",activebackground=BORDER,command=lambda url=s.url:self.open_source(url))
+            btn=tk.Button(self.source_frame,text=f"{i+1}. {s.title}\n{s.label}",wraplength=224,justify="left",anchor="w",font=("Sans",10),bg=CARD,fg=INK,relief="flat",borderwidth=0,highlightthickness=0,activebackground=BORDER,command=lambda url=s.url:self.open_source(url))
             btn.pack(fill="x",pady=3)
     def open_source(self,url):
         if safe_url(url):

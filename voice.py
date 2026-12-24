@@ -29,12 +29,13 @@ class Voice:
     def __init__(self):
         self.cancel=threading.Event()
         self.model=None
+        self.level=0.0
         self.voices={}
         self.process=None
         self.lock=threading.Lock()
     def reset(self):self.cancel.clear()
     def stop(self):
-        self.cancel.set()
+        self.cancel.set();self.level=0.0
         p=self.process
         if p and p.poll() is None:
             try:p.terminate()
@@ -53,7 +54,8 @@ class Voice:
         with sd.InputStream(samplerate=rate,channels=1,dtype="float32",blocksize=frames) as stream:
             while not self.cancel.is_set() and time.monotonic()-start<timeout:
                 data,_=stream.read(frames);data=data[:,0].copy()
-                loud=float(np.sqrt(np.mean(data*data)))>0.009
+                self.level=float(np.sqrt(np.mean(data*data)))
+                loud=self.level>0.009
                 if not begun:
                     pre=(pre+[data])[-4:]
                     if loud:begun=True;blocks=pre[:];quiet=0
@@ -61,6 +63,7 @@ class Voice:
                     blocks.append(data)
                     quiet=quiet+1 if not loud else 0
                     if quiet>=10:break
+        self.level=0.0
         if not begun or self.cancel.is_set() or len(blocks)<4:return None
         return to_whisper_rate(np.concatenate(blocks),rate)
     def transcribe(self,audio):
