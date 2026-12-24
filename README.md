@@ -5,6 +5,10 @@ An independent native Linux desktop assistant inspired by NovaDesk. It does not
 depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
 It does not connect to brokerage accounts, place orders, or offer trading advice.
 
+## Quick install with OpenCode (one copy-paste prompt)
+
+Open [INSTALL_WITH_OPENCODE.md](INSTALL_WITH_OPENCODE.md) and paste the single prompt into OpenCode on the target Parrot computer. It checks prerequisites, installs the latest authorized release, and guides first-time setup without exposing API keys. This repository is private; collaborators need authorized GitHub access.
+
 ## Installation on Parrot OS 7 (KDE)
 1. Extract this ZIP to a folder where you want to keep the app.
 2. Install these standard Parrot packages using the package manager if needed:
