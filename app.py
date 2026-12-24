@@ -32,7 +32,7 @@ class App:
         self.content=tk.Frame(root,bg=BG,padx=24,pady=15);self.content.pack(fill="both",expand=True)
         self.left=tk.Frame(self.content,bg=PANEL,highlightbackground=BORDER,highlightthickness=1);self.left.pack(side="left",fill="both",expand=True,padx=(0,12))
         self.right=tk.Frame(self.content,bg=PANEL,highlightbackground=BORDER,highlightthickness=1,width=260);self.right.pack(side="right",fill="both");self.right.pack_propagate(False)
-        self.transcript=tk.Text(self.left,wrap="word",bg=PANEL,fg=INK,font=("Sans",12),padx=18,pady=18,relief="flat",borderwidth=0,state="disabled")
+        self.transcript=tk.Text(self.left,wrap="word",height=6,bg=PANEL,fg=INK,font=("Sans",12),padx=18,pady=18,relief="flat",borderwidth=0,state="disabled")
         self.transcript.tag_config("user",foreground=ACCENT,font=("Sans",11,"bold"),spacing1=12)
         self.transcript.tag_config("assistant",foreground=INK,font=("Sans",12),spacing1=4,spacing3=8)
         self.transcript.tag_config("meta",foreground=MUTED,font=("Sans",10))
@@ -48,13 +48,21 @@ class App:
         self.sendbtn=self.button(self.row,"",self.submit_entry,accent=True);self.sendbtn.pack(side="right")
         self.statuslabel=tk.Label(self.left,textvariable=self.status,bg=PANEL,fg=MUTED,font=("Sans",10),pady=8);self.statuslabel.pack(anchor="w",padx=13)
         self.source_label=tk.Label(self.right,fg=ACCENT,bg=PANEL,font=("Sans",12,"bold"),pady=13);self.source_label.pack(anchor="w",padx=14)
-        self.source_frame=tk.Frame(self.right,bg=PANEL);self.source_frame.pack(fill="x",padx=12,pady=(0,9))
+        self.source_panel=tk.Frame(self.right,bg=PANEL);self.source_panel.pack(fill="x",padx=12,pady=(0,9))
+        self.source_scroll=tk.Canvas(self.source_panel,bg=PANEL,height=165,highlightthickness=0,borderwidth=0)
+        sb=ttk.Scrollbar(self.source_panel,orient="vertical",command=self.source_scroll.yview)
+        self.source_scroll.configure(yscrollcommand=sb.set)
+        self.source_scroll.pack(side="left",fill="both",expand=True);sb.pack(side="right",fill="y")
+        self.source_frame=tk.Frame(self.source_scroll,bg=PANEL)
+        item=self.source_scroll.create_window((0,0),window=self.source_frame,anchor="nw")
+        self.source_frame.bind("<Configure>",lambda e:self.source_scroll.configure(scrollregion=self.source_scroll.bbox("all")))
+        self.source_scroll.bind("<Configure>",lambda e:self.source_scroll.itemconfigure(item,width=e.width))
         self.watchbtn=self.button(self.right,"",lambda:self.submit("watchlist"));self.watchbtn.pack(fill="x",padx=12,pady=4)
         self.alertbtn=self.button(self.right,"",self.manual_poll);self.alertbtn.pack(fill="x",padx=12,pady=3)
         self.soundcheck=tk.Checkbutton(self.right,text="",variable=self.speech,bg=PANEL,fg=INK,selectcolor=CARD,activebackground=PANEL,activeforeground=INK);self.soundcheck.pack(anchor="w",padx=10,pady=5)
         self.autocheck=tk.Checkbutton(self.right,text="Monitor alerts (10 min)",variable=self.alerts,bg=PANEL,fg=INK,selectcolor=CARD,activebackground=PANEL,activeforeground=INK);self.autocheck.pack(anchor="w",padx=10,pady=3)
         self.loglabel=tk.Label(self.right,bg=PANEL,fg=ACCENT,font=("Sans",10,"bold"),pady=10);self.loglabel.pack(anchor="w",padx=13)
-        self.log=tk.Text(self.right,bg=BG,fg=MUTED,height=7,wrap="word",font=("Sans",9),relief="flat",state="disabled");self.log.pack(fill="both",expand=True,padx=12,pady=(0,12))
+        self.log=tk.Text(self.right,bg=BG,fg=MUTED,height=3,wrap="word",font=("Sans",9),relief="flat",state="disabled");self.log.pack(fill="both",expand=True,padx=12,pady=(0,12))
         self.change_lang(self.lang,save=False)
         self.append("NovaDesk",COPY[self.lang]["welcome"]+"\n"+COPY[self.lang]["hint"])
         self.logit("Local app · no broker access / sin acceso a bróker")
@@ -63,6 +71,7 @@ class App:
     def theme(self):
         style=ttk.Style();style.theme_use("clam")
         style.configure("TCombobox",fieldbackground=CARD,background=CARD,foreground=INK,arrowcolor=ACCENT,bordercolor=BORDER)
+        style.map("TCombobox",fieldbackground=[("readonly",CARD)],foreground=[("readonly",INK)])
     def button(self,parent,text,command,accent=False):
         return tk.Button(parent,text=text,command=command,bg=ACCENT if accent else CARD,fg=BG if accent else INK,activebackground=ACCENT,activeforeground=BG,relief="flat",font=("Sans",10,"bold"),padx=10,pady=7,cursor="hand2")
     def change_lang(self,lang,save=True):
@@ -79,6 +88,7 @@ class App:
         self.log.config(state="normal");self.log.insert("end",time.strftime("%H:%M")+"  "+text+"\n");self.log.config(state="disabled");self.log.see("end")
     def sources(self,items):
         for child in self.source_frame.winfo_children():child.destroy()
+        self.source_scroll.yview_moveto(0)
         for i,s in enumerate(items):
             btn=tk.Button(self.source_frame,text=f"{i+1}. {s.title}\n{s.label}",wraplength=224,justify="left",anchor="w",font=("Sans",10),bg=CARD,fg=INK,relief="flat",activebackground=BORDER,command=lambda url=s.url:self.open_source(url))
             btn.pack(fill="x",pady=3)

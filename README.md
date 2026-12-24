@@ -1,5 +1,5 @@
 # NovaDesk Parrot · Voice Research Desk
-**Independent preview 0.1.1 — English / Español**
+**Independent preview 0.1.2 — English / Español**
 
 An independent native Linux desktop assistant inspired by NovaDesk. It does not
 depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
@@ -113,7 +113,7 @@ The exact Parrot 7 installation, real microphone and speaker playback, and
 private AI/market provider keys require testing on the friend's PC.
 
 ### Debian/Parrot package (preferred for nontechnical users)
-Open `NovaDesk-Parrot_0.1.1_all.deb` with your system package installer.
+Open `NovaDesk-Parrot_0.1.2_all.deb` with your system package installer.
 After installation, open NovaDesk Parrot in KDE and choose **Install with
 voice / Instalar con voz** (or text-only). The one-time graphical setup creates
 a per-user virtual environment and downloads the official models when selected.
@@ -123,3 +123,6 @@ official Parrot package. Verify the file was received from Hany.
 
 ## 0.1.1 review
 Separate per-provider credentials and a model dropdown; no authenticated redirects; reject private source addresses; atomic credential writes and explicit browser selection; native input sample-rate fallback and PipeWire/PulseAudio/ALSA playback selection; bounded market polling. 19 unit tests plus real bilingual provider searches and a graphical key-switch regression verified. Physical mic and sound output on the target PC remain to be tested.
+
+## 0.1.2 desktop layout
+Voice controls stay visible at smaller display sizes; source links scroll in their own panel; improved contrast of language/provider selectors. Verified all controls remain visible in a 1280×640 virtual display with five source cards, plus all 19 existing tests.

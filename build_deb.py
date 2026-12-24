@@ -2,7 +2,7 @@ from pathlib import Path
 import os,tarfile,tempfile,subprocess,zipfile
 a=Path(__file__).resolve().parent
 files=["core.py","voice.py","app.py","setup_voice.py","requirements.txt","requirements-voice.txt","bootstrap.py","icon.svg","README.md","VERSION","LICENSE","NOTICE"]
-out=Path("/tmp/NovaDesk-Parrot_0.1.1_all.deb")
+out=Path("/tmp/NovaDesk-Parrot_0.1.2_all.deb")
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp); data=d/"data"; ctl=d/"control"; data.mkdir();ctl.mkdir()
  install=data/"usr/share/novadesk-parrot";install.mkdir(parents=True)
@@ -18,7 +18,7 @@ Terminal=false
 Categories=Utility;Education;
 """)
  (ctl/"control").write_text("""Package: novadesk-parrot
-Version: 0.1.1
+Version: 0.1.2
 Section: utils
 Priority: optional
 Architecture: all
@@ -38,7 +38,7 @@ Description: NovaDesk bilingual voice and research desk
  with tarfile.open(d/"data.tar.xz") as t:assert any("bootstrap.py" in n for n in t.getnames())
  print(out,out.stat().st_size)
  # Also keep a source ZIP for manual install.
- zpath=Path("/tmp/NovaDesk-Parrot-0.1.1-preview.zip")
+ zpath=Path("/tmp/NovaDesk-Parrot-0.1.2-preview.zip")
  with zipfile.ZipFile(zpath,"w",zipfile.ZIP_DEFLATED) as z:
   for f in files+["install.sh","run.sh","test_core.py","build_deb.py"]:z.write(a/f,"NovaDesk-Parrot/"+f)
  with zipfile.ZipFile(zpath) as z:assert z.testzip() is None
