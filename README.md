@@ -5,9 +5,25 @@ An independent native Linux desktop assistant inspired by NovaDesk. It does not
 depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
 It does not connect to brokerage accounts, place orders, or offer trading advice.
 
-## Quick install with OpenCode (one copy-paste prompt)
+## 🤖 Install with AI — one OpenCode prompt
 
-Open [INSTALL_WITH_OPENCODE.md](INSTALL_WITH_OPENCODE.md) and paste the single prompt into OpenCode on the target Parrot computer. It checks prerequisites, installs the latest authorized release, and guides first-time setup without exposing API keys. This repository is private; collaborators need authorized GitHub access.
+Copy the entire block below using GitHub’s copy button, open OpenCode on your Parrot PC, then paste it as **one prompt**.
+
+```text
+Install NovaDesk Parrot on this Parrot OS / Debian-based KDE computer using the official private repository https://github.com/hanyxd/NovaDesk-Parrot.
+
+1. Check OS, architecture, free disk space, Python version, Python Tk/venv packages, PortAudio and audio playback availability. Do not modify any existing NovaDesk installation or unrelated files.
+2. Check that my GitHub account has authorized access to hanyxd/NovaDesk-Parrot. If not, stop and ask me to sign in with GitHub CLI or request repository access. Never ask me to paste tokens or API keys into OpenCode, chat, logs, or shell commands.
+3. Read the repository README and latest release notes. Prefer the latest versioned .deb release asset named NovaDesk-Parrot_*_all.deb. Verify the repository, release tag, file name and download size; inspect the package metadata. If it is unavailable, clone the repo to a new folder and follow its documented installation instructions instead.
+4. Install only the required standard distro dependencies and the verified NovaDesk Parrot package. Show the precise sudo/apt operations and request my approval before privileged changes. Do not disable security, install unrelated software, or overwrite any existing app.
+5. Launch NovaDesk Parrot from the KDE application menu. Use the graphical first-time setup; choose "Install with voice / Instalar con voz" only after I approve the official Whisper and Piper model downloads. Keep microphone and hands-free listening OFF until I explicitly activate them.
+6. Check that the app opens, that English and Spanish are available, and that a public weather/news request works. Do not access a microphone or play audio without my permission. Tell me if live voice on this computer still needs a test.
+7. Show me Settings → provider → masked API key → Test → Save. Let me enter my own NVIDIA/OpenAI/Twelve Data keys directly in the app; never reuse any other user's keys. Do not connect brokerage accounts, place trades, make paid purchases, or silently switch providers.
+
+Complete the installation if authorized, report exactly what passed and what still needs my action, and leave the app open. If the repository is private and I lack access, stop rather than trying to bypass permissions.
+```
+
+The repository is private; an authorized GitHub account is required. See also the [standalone installation prompt](INSTALL_WITH_OPENCODE.md).
 
 ## Installation on Parrot OS 7 (KDE)
 1. Extract this ZIP to a folder where you want to keep the app.
