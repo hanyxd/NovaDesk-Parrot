@@ -1,5 +1,5 @@
 # NovaDesk Parrot · Voice Research Desk
-**Independent preview 0.2.0 — English / Español**
+**Independent preview 0.3.0 — English / Español**
 
 An independent native Linux desktop assistant inspired by NovaDesk. It does not
 depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
@@ -113,7 +113,7 @@ The exact Parrot 7 installation, real microphone and speaker playback, and
 private AI/market provider keys require testing on the friend's PC.
 
 ### Debian/Parrot package (preferred for nontechnical users)
-Open `NovaDesk-Parrot_0.2.0_all.deb` with your system package installer.
+Open `NovaDesk-Parrot_0.3.0_all.deb` with your system package installer.
 After installation, open NovaDesk Parrot in KDE and choose **Install with
 voice / Instalar con voz** (or text-only). The one-time graphical setup creates
 a per-user virtual environment and downloads the official models when selected.
@@ -129,3 +129,6 @@ Voice controls stay visible at smaller display sizes; source links scroll in the
 
 ## 0.2.0 — Hermes-inspired workspace and Voice Mode
 A flat conversation-first layout, left sidebar with private in-memory sessions, collapsible contextual tools, and a dedicated animated voice view. The orb communicates the actual idle, listening, processing or playback state; its listening bars use local microphone input level. Animation can be disabled. No microphone recording starts automatically, and session transcripts are not saved to disk. Original symbols and styling are used rather than reusing Hermes artwork or code. The 19 core tests and three Xvfb UI regressions passed; real microphone/speaker validation on the target Parrot PC is still pending.
+
+## 0.3.0 — monochrome web workspace
+The Parrot edition now launches a clean standalone web workspace based on the NovaDesk shell design: black and white, icon rail, chat sessions, composer, context panel, and minimal five-bar voice waveform. Uses a Chromium app window when available, otherwise your browser; the existing classic Tk interface remains available with `./run.sh --classic` (source install). The local controller binds only to 127.0.0.1 on a random port with a per-session token, host/origin checks, and no credential values in API responses. Voice remains opt-in and stops on page disconnect. The layout does not copy private NovaDesk code or secrets. 19 core tests, 3 classic GUI checks, 5 controller tests and browser integration with real bilingual weather were verified. Real microphone and speaker testing on the target PC is still pending.

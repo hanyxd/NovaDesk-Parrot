@@ -7,17 +7,17 @@ RUNTIME=DATA/"runtime"
 PY=RUNTIME/"bin/python"
 READY=RUNTIME/"nova-ready"
 def launch():
-    os.execv(str(PY),[str(PY),str(APP/"app.py")])
+    os.execv(str(PY),[str(PY),str(APP/("app.py" if "--classic" in sys.argv else "webui.py"))])
 if PY.exists() and READY.exists():launch()
 import tkinter as tk
 from tkinter import messagebox
-root=tk.Tk();root.title("NovaDesk Parrot – Setup");root.geometry("600x390");root.configure(bg="#0d141c")
-pane=tk.Frame(root,bg="#0d141c",padx=28,pady=25);pane.pack(fill="both",expand=True)
-tk.Label(pane,text="✦  NovaDesk Parrot",font=("Sans",24,"bold"),bg="#0d141c",fg="#4ed9be").pack(anchor="w")
-tk.Label(pane,text="First-time setup / Configuración inicial",font=("Sans",15,"bold"),bg="#0d141c",fg="#edf4f5").pack(anchor="w",pady=10)
-tk.Label(pane,text="Install the private local runtime. Optional voice models stay on this PC.\nInstala el entorno privado. Los modelos de voz quedan en este equipo.",justify="left",wraplength=535,bg="#0d141c",fg="#9bb0bb").pack(anchor="w",pady=8)
+root=tk.Tk();root.title("NovaDesk Parrot – Setup");root.geometry("600x390");root.configure(bg="#080808")
+pane=tk.Frame(root,bg="#080808",padx=28,pady=25);pane.pack(fill="both",expand=True)
+tk.Label(pane,text="✦  NovaDesk Parrot",font=("Sans",24,"bold"),bg="#080808",fg="#f0f0f0").pack(anchor="w")
+tk.Label(pane,text="First-time setup / Configuración inicial",font=("Sans",15,"bold"),bg="#080808",fg="#f2f2f2").pack(anchor="w",pady=10)
+tk.Label(pane,text="Install the private local runtime. Optional voice models stay on this PC.\nInstala el entorno privado. Los modelos de voz quedan en este equipo.",justify="left",wraplength=535,bg="#080808",fg="#aaaaaa").pack(anchor="w",pady=8)
 status=tk.StringVar(value="Choose your setup / Elige la instalación")
-tk.Label(pane,textvariable=status,bg="#0d141c",fg="#edf4f5",wraplength=540,justify="left").pack(anchor="w",pady=15)
+tk.Label(pane,textvariable=status,bg="#080808",fg="#f2f2f2",wraplength=540,justify="left").pack(anchor="w",pady=15)
 busy=False;events=queue.Queue()
 def start(voice):
     global busy
@@ -43,8 +43,8 @@ def check():
         if e is None:root.destroy();launch()
         status.set(e);voicebtn.config(state="normal");textbtn.config(state="normal")
     root.after(150,check)
-voicebtn=tk.Button(pane,text="Install with voice / Instalar con voz",command=lambda:start(True),bg="#4ed9be",fg="#0d141c",font=("Sans",12,"bold"),relief="flat",pady=12);voicebtn.pack(fill="x",pady=4)
-textbtn=tk.Button(pane,text="Text only / Solo texto",command=lambda:start(False),bg="#1c2a38",fg="#edf4f5",font=("Sans",12,"bold"),relief="flat",pady=10);textbtn.pack(fill="x",pady=4)
+voicebtn=tk.Button(pane,text="Install with voice / Instalar con voz",command=lambda:start(True),bg="#f0f0f0",fg="#080808",font=("Sans",12,"bold"),relief="flat",pady=12);voicebtn.pack(fill="x",pady=4)
+textbtn=tk.Button(pane,text="Text only / Solo texto",command=lambda:start(False),bg="#222222",fg="#f2f2f2",font=("Sans",12,"bold"),relief="flat",pady=10);textbtn.pack(fill="x",pady=4)
 def close():
     if busy:
         messagebox.showinfo("NovaDesk","Setup is in progress. Please wait. / Espera que termine.")
