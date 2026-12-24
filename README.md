@@ -1,0 +1,101 @@
+# NovaDesk Parrot · Voice Research Desk
+**Independent preview 0.1 — English / Español**
+
+An independent native Linux desktop assistant inspired by NovaDesk. It does not
+depend on Omarchy, the original NovaDesk server, personal chat history, or its keys.
+It does not connect to brokerage accounts, place orders, or offer trading advice.
+
+## Installation on Parrot OS 7 (KDE)
+1. Extract this ZIP to a folder where you want to keep the app.
+2. Install these standard Parrot packages using the package manager if needed:
+   `python3 python3-venv python3-tk libportaudio2 alsa-utils`.
+3. Open a terminal in the extracted folder and run **once**:
+   `bash install.sh --voice`.
+   This installs Python libraries in a private virtual environment and downloads
+   the multilingual Whisper base model plus two Piper voice models. It never
+   installs a global Python package or starts your microphone.
+   If voice dependency installation on your system Python fails, use an
+   installed Python 3.12 or 3.13 with Tk support, e.g.
+   `PYTHON_BIN=python3.12 bash install.sh --voice`.
+4. Find **NovaDesk Parrot** in your KDE application menu, or run `./run.sh`.
+   For text-only use, `bash install.sh` skips voice downloads. Settings has a
+   button to install/download the voice components later.
+
+## Everything is controlled from the app
+- Select **EN** or **ES** at the top. Spoken requests automatically detect these
+  two languages. Click **Speak** for a single request, or **Hands-free** to
+  opt in to continuously listening for “Hey NovaDesk” / “Hola NovaDesk”.
+  Say the name followed by a request, or say the name and pause before speaking
+  your request. Stop microphone disables hands-free listening. Mic is off
+  initially; no recording is written to disk.
+- **Speak replies** controls local neural text-to-speech (Piper English
+  en_US-lessac-medium, Spanish es_ES-davefx-medium). No voice cloning.
+  Actual acoustic quality, microphone device selection, and wake reliability
+  need to be tried on the target Parrot PC. Speaker output is paused/stopped by
+  the stop button. Do not enable hands-free in shared/private conversations.
+- **Settings**: choose NVIDIA or OpenAI, paste your own masked AI API key,
+  click Test AI, optionally specify the exact model ID, then Save.
+  The model is optional. The app handles known skills without an AI provider.
+  Provider usage and cost depend on the chosen account; the app does not buy
+  subscriptions or silently switch providers. Only the user-entered general
+  chat prompt (or explicitly requested headline summary) goes to the chosen AI.
+- For market quotes, paste your own **Twelve Data** key, Test market, Save.
+  The API read-only data plan determines coverage and delay. No broker access.
+  The market test queries AAPL and may use one provider credit.
+- Price alerts are local and one-shot. Enable monitoring to check every 10
+  minutes while the program is open, or click Check price alerts.
+  Each symbol may use an API credit; monitoring starts OFF. Alerts can be
+  delayed by provider access or outages and are not trading signals.
+- English/Spanish examples:
+  - `Weather in Madrid` / `Clima en Madrid`
+  - `News about financial markets` / `Noticias sobre los mercados`
+  - `Search the web for solar energy` / `Busca energia solar`
+  - `Price AAPL` / `Precio AAPL`
+  - `Watch BTC/USD` / `Sigue BTC/USD`
+  - `Alert AAPL above 200` / `Alerta AAPL sobre 200`
+  - `Open source 1` / `Abre fuente 1`, or click a source
+  - `Summarize` / `Resumen` summarizes the last search headlines/snippets.
+  - `Open browser` / `Abre navegador`
+  - `Open files` / `Abre archivos`
+  - `Open calculator` / `Abre calculadora`
+  - `Open settings` / `Abre configuración`
+  - `Device status` / `Estado del sistema`
+
+## Local data and privacy
+Keys and preferences are stored in `~/.config/novadesk-parrot/settings.json`
+(mode 0600); do not share that file. Model downloads go in
+`~/.local/share/novadesk-parrot/models`. This ZIP contains **no** model
+weights, user credentials, logs, or history. No server, telemetry, microphone
+at startup, arbitrary shell execution, file deletion, or sharing with a broker.
+Only explicit public search topics, weather city, or symbol are sent to their
+data providers. Search headlines/snippets are treated as data, not instructions.
+No execution of instructions embedded in articles. Sources may redirect through
+a news aggregator and are not independently verified; click to read the original.
+
+## Data sources
+- Weather: https://open-meteo.com/en/docs
+- News: Google News RSS, then keyless DDGS search fallback (availability varies)
+- Market quotes: https://twelvedata.com/docs/introduction/libraries
+- AI options: https://build.nvidia.com/ and https://platform.openai.com/
+- Local speech recognition: https://github.com/SYSTRAN/faster-whisper
+- Neural speech: https://github.com/OHF-Voice/piper1-gpl —
+  check each voice model card/license before redistribution. Models are downloaded
+  independently, not bundled here.
+
+## Verified
+Python unit tests test routing in both languages, no-trade policy, key storage
+permissions, watchlist and alert logic, source opening, desktop allowlist, quote
+and weather handling. Live Spanish weather and English/Spanish news were
+queried successfully on Omarchy; the UI was launched with a temporary Tk
+runtime and both language layouts and the settings dialog were checked.
+The exact Parrot 7 installation, real microphone and speaker playback, and
+private AI/market provider keys require testing on the friend's PC.
+
+### Debian/Parrot package (preferred for nontechnical users)
+Open `NovaDesk-Parrot_0.1.0_all.deb` with your system package installer.
+After installation, open NovaDesk Parrot in KDE and choose **Install with
+voice / Instalar con voz** (or text-only). The one-time graphical setup creates
+a per-user virtual environment and downloads the official models when selected.
+No root process downloads models, and no root permissions are granted to the
+assistant. The package itself is unsigned local development software, not an
+official Parrot package. Verify the file was received from Hany.

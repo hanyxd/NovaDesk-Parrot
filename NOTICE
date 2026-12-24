@@ -1,0 +1,6 @@
+NovaDesk Parrot is an independent companion project inspired by NovaDesk
+and OpenUltron (codeWithNitish01/OpenUltron). Existing NovaDesk files, settings,
+keys, and user data are not included. Public search safety conventions were
+adapted from the local NovaDesk project. Third-party libraries and models
+retain their respective licenses. Piper model cards determine redistribution
+terms. This repository does not bundle model weights or third-party binaries.

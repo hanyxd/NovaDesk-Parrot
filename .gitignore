@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.log
+.env*
+settings.json
+models/
+runtime/
+*.onnx
+*.bin
+*.wav
+*.deb
+*.zip
